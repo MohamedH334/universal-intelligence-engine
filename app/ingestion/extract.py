@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf", ".docx"}
