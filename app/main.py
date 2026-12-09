@@ -52,6 +52,8 @@ async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, o
         "extracted_characters": result.extracted_characters,
         "complete": result.complete,
         "warnings": list(result.warnings),
+        "coverage": result.coverage,
+        "metadata": result.metadata,
         "persisted": True,
     }
 
