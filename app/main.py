@@ -1,12 +1,17 @@
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
+from app.core.config import settings
 from app.ingestion.extract import MAX_FILE_BYTES, ExtractionError, extract_document
+from app.knowledge.store import SQLiteDocumentStore
 
 app = FastAPI(
     title="Universal Intelligence Engine",
     description="A modular engine for reading, analyzing, and connecting knowledge from books.",
     version="0.1.0",
 )
+
+database_path = settings.database_url.removeprefix("sqlite:///")
+document_store = SQLiteDocumentStore(database_path)
 
 
 @app.get("/health", tags=["system"])
@@ -20,13 +25,13 @@ def root() -> dict[str, str]:
     return {
         "name": "Universal Intelligence Engine",
         "status": "foundation",
-        "message": "Core extraction foundation is available; advanced engines are not implemented yet.",
+        "message": "Core extraction and local document persistence are available; advanced engines are not implemented yet.",
     }
 
 
 @app.post("/documents/extract", tags=["documents"])
 async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B008
-    """Extract a temporary upload; this endpoint does not persist the original file."""
+    """Extract and persist an upload and its source-aware sections."""
     content = await file.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds the 25 MiB limit.")
@@ -35,7 +40,9 @@ async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, o
     except ExtractionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    document_id = document_store.save(result, content)
     return {
+        "document_id": document_id,
         "filename": result.filename,
         "format": result.media_type,
         "sections": [
@@ -45,5 +52,14 @@ async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, o
         "extracted_characters": result.extracted_characters,
         "complete": result.complete,
         "warnings": list(result.warnings),
-        "persisted": False,
+        "persisted": True,
     }
+
+
+@app.get("/documents/{document_id}", tags=["documents"])
+def get_document(document_id: str) -> dict[str, object]:
+    """Retrieve persisted document metadata and extracted sections."""
+    document = document_store.get(document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return document
