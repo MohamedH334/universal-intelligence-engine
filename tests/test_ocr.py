@@ -110,9 +110,11 @@ def test_pdf_ocr_reports_tesseract_timeout(monkeypatch: pytest.MonkeyPatch) -> N
     pdfium.PdfDocument = FakeDocument  # type: ignore[attr-defined]
     tesseract = types.ModuleType("pytesseract")
     tesseract.TesseractNotFoundError = type("TesseractNotFoundError", (Exception,), {})
-    tesseract.image_to_string = lambda *_args, **_kwargs: (_ for _ in ()).throw(
-        RuntimeError("execution timed out")
-    )
+
+    def fail_ocr(*_args: object, **_kwargs: object) -> str:
+        raise RuntimeError("execution timed out")
+
+    tesseract.image_to_string = fail_ocr  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "pypdfium2", pdfium)
     monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
 
