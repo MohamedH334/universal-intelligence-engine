@@ -36,7 +36,14 @@ async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, o
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds the 25 MiB limit.")
     try:
-        result = extract_document(file.filename or "upload", content)
+        result = extract_document(
+            file.filename or "upload",
+            content,
+            ocr_enabled=settings.ocr_enabled,
+            ocr_languages=settings.ocr_languages,
+            ocr_dpi=settings.ocr_dpi,
+            ocr_max_pages=settings.ocr_max_pages,
+        )
     except ExtractionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
