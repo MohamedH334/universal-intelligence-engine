@@ -9,17 +9,18 @@ This module introduces a provider-neutral task contract without enabling network
 - A manual/offline provider is available for contract testing.
 - Gemini, Claude, and OpenCode are registered as disabled placeholders. They make no network calls and require no API keys.
 - Provider capabilities are explicit and remote providers remain disabled by default.
+- A development SQLite repository persists task records and append-only audit events; it is not a production cloud database.
 
 ## Security boundary
 
-This is not a deployed service and has no public orchestration endpoint. Do not expose it publicly until authentication, authorization, rate limits, encrypted secret management, persistent task storage, audit logging, and retention controls are implemented and reviewed. Never commit provider API keys. Uploaded books and extracted text must not be sent to a provider without explicit per-task approval and a documented data-handling decision.
+This is not a deployed service and has no public orchestration endpoint. Do not expose it publicly until authentication, authorization, rate limits, encrypted secret management, persistent managed task storage, audit logging, and retention controls are implemented and reviewed. Never commit provider API keys. Uploaded books and extracted text must not be sent to a provider without explicit per-task approval and a documented data-handling decision.
 
 ## Next stages
 
-1. Add a persistent task repository and audit events with migration tests.
-2. Add retry/timeout/queue policies and idempotency.
-3. Select a cloud host and managed database only after checking current free-tier limits and data residency/security needs.
-4. Add authenticated mobile-first task dashboard.
-5. Implement remote adapters only after secure secrets are configured and explicit provider/data permissions exist.
+1. Add a managed cloud database and deployment after checking current free-tier limits and security requirements.
+2. Add a durable queue, worker lifecycle, retries, timeouts, rate limits, and idempotency.
+3. Add authenticated mobile-first task dashboard and provider connection status.
+4. Implement remote adapters only after secure secrets are configured and explicit provider/data permissions exist.
+5. Run integration tests with each provider before enabling background execution.
 
 GitHub Actions remains for short CI jobs, not as a permanent orchestrator or private book storage.
