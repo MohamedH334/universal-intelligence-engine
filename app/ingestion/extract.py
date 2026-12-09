@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -24,6 +24,8 @@ class ExtractionResult:
     extracted_characters: int
     complete: bool
     warnings: tuple[str, ...]
+    coverage: dict[str, int | float | None] = field(default_factory=dict)
+    metadata: dict[str, str] = field(default_factory=dict)
 
 
 class ExtractionError(ValueError):
@@ -81,14 +83,53 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             from pypdf import PdfReader
 
             reader = PdfReader(io.BytesIO(content), strict=False)
+            if reader.is_encrypted:
+                try:
+                    decrypted = reader.decrypt("")
+                except Exception as exc:
+                    raise ExtractionError("Encrypted PDF requires a supported password workflow.") from exc
+                if not decrypted:
+                    raise ExtractionError("Encrypted PDF requires a supported password workflow.")
+
+            page_count = len(reader.pages)
+            pages_with_text = 0
+            pages_without_text = 0
+            page_errors = 0
             for page_number, page in enumerate(reader.pages, start=1):
-                page_text = (page.extract_text() or "").strip()
+                try:
+                    page_text = (page.extract_text() or "").strip()
+                except Exception:
+                    page_text = ""
+                    page_errors += 1
+                    warnings.append(f"Page {page_number} could not be extracted; manual review or OCR may be required.")
                 if page_text:
+                    pages_with_text += 1
                     sections.append(ExtractedSection(f"page:{page_number}", page_text))
-            if not sections:
-                warnings.append("No embedded text found; scanned pages require OCR.")
-            elif len(sections) < len(reader.pages):
-                warnings.append("Some pages yielded no text; OCR may be required.")
+                else:
+                    pages_without_text += 1
+                    warnings.append(f"Page {page_number} contains no extractable text; it may be scanned or blank.")
+
+            if pages_without_text and not page_errors:
+                warnings.append("Pages without embedded text require visual review; OCR may be needed.")
+            coverage = {
+                "page_count": page_count,
+                "pages_with_text": pages_with_text,
+                "pages_without_text": pages_without_text,
+                "page_errors": page_errors,
+                "text_page_ratio": round(pages_with_text / page_count, 4) if page_count else 0.0,
+            }
+            info = reader.metadata
+            metadata = {
+                key: str(value)
+                for key, value in (
+                    ("title", info.title if info else None),
+                    ("author", info.author if info else None),
+                    ("subject", info.subject if info else None),
+                    ("creator", info.creator if info else None),
+                    ("producer", info.producer if info else None),
+                )
+                if value
+            }
         except Exception as exc:
             raise ExtractionError(f"Could not parse PDF: {exc}") from exc
 
@@ -140,4 +181,6 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
         extracted_characters=extracted,
         complete=complete,
         warnings=tuple(warnings),
+        coverage=coverage if suffix == ".pdf" else {"section_count": len(sections)},
+        metadata=metadata if suffix == ".pdf" else {},
     )
