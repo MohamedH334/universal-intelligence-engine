@@ -20,6 +20,8 @@ def test_store_persists_document_and_sections(tmp_path) -> None:
     assert saved["byte_size"] == len(content)
     assert saved["sha256"]
     assert saved["complete"] is True
+    assert saved["coverage"] == {"section_count": 2}
+    assert saved["metadata"] == {}
     assert [section["locator"] for section in saved["sections"]] == [
         "line-block:1",
         "line-block:2",
