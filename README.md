@@ -11,7 +11,7 @@ Implemented:
 - Initial upload-format extraction for UTF-8 TXT/Markdown, text-based PDF, and DOCX paragraphs and table rows.
 - Page/paragraph locators, extraction warnings, and conservative completeness reporting.
 - PDF page coverage metrics, embedded-image counts, per-page extraction warnings, and standard PDF metadata capture.
-- Optional, opt-in scanned-PDF OCR adapter using PyMuPDF and a system Tesseract installation; Arabic and English are the default OCR languages, with a configurable page limit.
+- Optional, opt-in scanned-PDF OCR adapter using PDFium, PyTesseract, and a system Tesseract installation; Arabic and English are the default OCR languages, with a configurable page limit.
 - Local SQLite persistence for original uploaded bytes, document metadata, extraction warnings, and ordered text sections.
 - Baseline screening that excludes the music subject domain and blocks explicit requests to target or harm religious groups.
 - Automated tests and GitHub Actions test workflow.
