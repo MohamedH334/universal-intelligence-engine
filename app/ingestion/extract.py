@@ -58,7 +58,15 @@ def _iter_docx_blocks(document: object) -> Iterator[object]:
             yield Table(child, document)
 
 
-def extract_document(filename: str, content: bytes) -> ExtractionResult:
+def extract_document(
+    filename: str,
+    content: bytes,
+    *,
+    ocr_enabled: bool = False,
+    ocr_languages: str = "ara+eng",
+    ocr_dpi: int = 200,
+    ocr_max_pages: int = 20,
+) -> ExtractionResult:
     """Extract text while retaining page/section locators and uncertainty."""
     path = Path(filename)
     suffix = _check_file(path, content)
@@ -101,6 +109,9 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             pages_with_images = 0
             embedded_image_count = 0
             image_inspection_errors = 0
+            pages_with_ocr = 0
+            ocr_failures = 0
+            ocr_attempted_pages = 0
             for page_number, page in enumerate(reader.pages, start=1):
                 image_count = 0
                 try:
@@ -129,19 +140,42 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                     sections.append(ExtractedSection(f"page:{page_number}", page_text))
                 else:
                     pages_without_text += 1
-                    if image_count:
-                        warnings.append(
-                            f"Page {page_number} contains embedded images but no extractable text; "
-                            "it is a scanned-page OCR candidate."
-                        )
-                    else:
-                        warnings.append(
-                            f"Page {page_number} contains no extractable text; it may be scanned or blank."
-                        )
+                    if ocr_enabled and ocr_attempted_pages < ocr_max_pages:
+                        from app.ingestion.ocr import extract_pdf_page_ocr
+
+                        ocr_attempted_pages += 1
+                        try:
+                            page_text = extract_pdf_page_ocr(
+                                content,
+                                page_number,
+                                languages=ocr_languages,
+                                dpi=ocr_dpi,
+                            )
+                        except (RuntimeError, ValueError) as exc:
+                            ocr_failures += 1
+                            warnings.append(str(exc))
+                        if page_text:
+                            pages_with_ocr += 1
+                            sections.append(
+                                ExtractedSection(f"page:{page_number}:ocr", page_text)
+                            )
+                    if not page_text:
+                        if image_count:
+                            warnings.append(
+                                f"Page {page_number} contains embedded images but no extractable text; "
+                                "it is a scanned-page OCR candidate."
+                            )
+                        else:
+                            warnings.append(
+                                f"Page {page_number} contains no extractable text; "
+                                "it may be scanned or blank."
+                            )
                 image_count = 0
 
-            if pages_without_text and not page_errors:
-                warnings.append("Pages without embedded text require visual review; OCR may be needed.")
+            if pages_without_text > pages_with_ocr and not page_errors:
+                warnings.append(
+                    "Some pages still have no extracted text; visual review or OCR may be needed."
+                )
             coverage = {
                 "page_count": page_count,
                 "pages_with_text": pages_with_text,
@@ -150,7 +184,14 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                 "pages_with_images": pages_with_images,
                 "embedded_image_count": embedded_image_count,
                 "image_inspection_errors": image_inspection_errors,
-                "text_page_ratio": round(pages_with_text / page_count, 4) if page_count else 0.0,
+                "pages_with_ocr_text": pages_with_ocr,
+                "ocr_attempted_pages": ocr_attempted_pages,
+                "ocr_failures": ocr_failures,
+                "text_page_ratio": (
+                    round((pages_with_text + pages_with_ocr) / page_count, 4)
+                    if page_count
+                    else 0.0
+                ),
             }
             info = reader.metadata
             metadata = {
