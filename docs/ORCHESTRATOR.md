@@ -13,9 +13,9 @@ This module introduces a provider-neutral task contract without enabling network
 
 ## Security boundary
 
-This is not a deployed service and has no public orchestration endpoint. Do not expose it publicly until authentication, authorization, rate limits, encrypted secret management, persistent managed task storage, audit logging, and retention controls are implemented and reviewed. Never commit provider API keys. Uploaded books and extracted text must not be sent to a provider without explicit per-task approval and a documented data-handling decision.
+This is not a deployed service. Local development API routes now exist for creating, listing, viewing, approving, and auditing tasks. They are not authenticated or authorized and must not be exposed to the public internet. Do not deploy or expose them until authentication, authorization, rate limits, encrypted secret management, persistent managed task storage, audit logging, and retention controls are implemented and reviewed. Never commit provider API keys. Uploaded books and extracted text must not be sent to a provider without explicit per-task approval and a documented data-handling decision.
 
-## Next stages
+## Local development API\n\n- `POST /orchestration/tasks` creates a task in `awaiting_approval` state.\n- `GET /orchestration/tasks` and `GET /orchestration/tasks/{task_id}` list and retrieve tasks.\n- `POST /orchestration/tasks/{task_id}/approve` moves an approved task to `pending`; it does not execute or submit it to any provider.\n- `GET /orchestration/tasks/{task_id}/audit` returns the task audit history.\n\nThese routes use the development SQLite store and are not production-ready or access-controlled.\n\n## Next stages
 
 1. Add a managed cloud database and deployment after checking current free-tier limits and security requirements.
 2. Add a durable queue, worker lifecycle, retries, timeouts, rate limits, and idempotency.
