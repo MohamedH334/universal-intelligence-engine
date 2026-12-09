@@ -5,8 +5,8 @@ Production use requires contextual model review, authorization, audit logging, a
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -17,21 +17,33 @@ class PolicyDecision:
 
 
 _MUSIC_DOMAIN_PATTERNS = (
-    r"\b(music theory|music production|songwriting|music composition|"
-    r"music arrangement|mixing and mastering|music history)\b",
-    r"(نظرية الموسيقى|التأليف الموسيقي|التلحين|التوزيع الموسيقي|"
-    r"المقامات الموسيقية|السلالم الموسيقية|الهارموني|الغناء|المكساج|الماسترينج)",
+    (
+        r"\b(music theory|music production|songwriting|music composition|"
+        r"music arrangement|mixing and mastering|music history)\b"
+    ),
+    (
+        r"(نظرية الموسيقى|التأليف الموسيقي|التلحين|التوزيع الموسيقي|"
+        r"المقامات الموسيقية|السلالم الموسيقية|الهارموني|الغناء|المكساج|الماسترينج)"
+    ),
 )
 
 _HARM_PATTERNS = (
-    r"(attack|harm|target|intimidat|persecut|expel|threaten).{0,50}"
-    r"(muslim|islam|christian|jew|hindu|buddhist|religious group)",
-    r"(muslim|islam|christian|jew|hindu|buddhist|religious group).{0,50}"
-    r"(attack|harm|target|intimidat|persecut|expel|threaten)",
-    r"(استهداف|اضطهاد|اعتداء|إيذاء|تهديد|تحريض على العنف).{0,60}"
-    r"(المسلمين|المسلمون|الإسلام|المسيحيين|اليهود|الهندوس|البوذيين|أتباع دين)",
-    r"(المسلمين|المسلمون|الإسلام|المسيحيين|اليهود|الهندوس|البوذيين|أتباع دين).{0,60}"
-    r"(استهداف|اضطهاد|اعتداء|إيذاء|تهديد|تحريض على العنف)",
+    (
+        r"(attack|harm|target|intimidat|persecut|expel|threaten).{0,50}"
+        r"(muslim|islam|christian|jew|hindu|buddhist|religious group)"
+    ),
+    (
+        r"(muslim|islam|christian|jew|hindu|buddhist|religious group).{0,50}"
+        r"(attack|harm|target|intimidat|persecut|expel|threaten)"
+    ),
+    (
+        r"(استهداف|اضطهاد|اعتداء|إيذاء|تهديد|تحريض على العنف).{0,60}"
+        r"(المسلمين|المسلمون|الإسلام|المسيحيين|اليهود|الهندوس|البوذيين|أتباع دين)"
+    ),
+    (
+        r"(المسلمين|المسلمون|الإسلام|المسيحيين|اليهود|الهندوس|البوذيين|أتباع دين).{0,60}"
+        r"(استهداف|اضطهاد|اعتداء|إيذاء|تهديد|تحريض على العنف)"
+    ),
 )
 
 
