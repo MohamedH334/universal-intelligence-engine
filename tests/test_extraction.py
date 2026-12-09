@@ -2,6 +2,7 @@ import io
 
 import pytest
 from docx import Document
+from pypdf import PdfWriter
 
 from app.ingestion.extract import ExtractionError, extract_document
 
@@ -52,3 +53,27 @@ def test_extracts_docx_paragraphs_and_table_rows_in_order() -> None:
     assert result.sections[2].text == "OCR | Text recognition"
     assert not result.complete
     assert any("headers, footers, images" in warning for warning in result.warnings)
+
+
+
+def test_pdf_reports_page_coverage_and_metadata() -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.add_blank_page(width=612, height=792)
+    writer.add_metadata({"/Title": "Coverage test", "/Author": "Test Author"})
+    buffer = io.BytesIO()
+    writer.write(buffer)
+
+    result = extract_document("sample.pdf", buffer.getvalue())
+
+    assert result.coverage == {
+        "page_count": 2,
+        "pages_with_text": 0,
+        "pages_without_text": 2,
+        "page_errors": 0,
+        "text_page_ratio": 0.0,
+    }
+    assert result.metadata["title"] == "Coverage test"
+    assert result.metadata["author"] == "Test Author"
+    assert not result.complete
+    assert any("OCR may be needed" in warning for warning in result.warnings)
