@@ -98,7 +98,11 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             pages_with_text = 0
             pages_without_text = 0
             page_errors = 0
+            pages_with_images = 0
+            embedded_image_count = 0
+            image_inspection_errors = 0
             for page_number, page in enumerate(reader.pages, start=1):
+                image_count = 0
                 try:
                     page_text = (page.extract_text() or "").strip()
                 except (PdfReadError, KeyError, TypeError, ValueError):
@@ -107,14 +111,34 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                     warnings.append(
                         f"Page {page_number} could not be extracted; manual review or OCR may be required."
                     )
+
+                try:
+                    page_images = page.images
+                    image_count = len(page_images)
+                    embedded_image_count += image_count
+                    if image_count:
+                        pages_with_images += 1
+                except (PdfReadError, KeyError, TypeError, ValueError, AttributeError):
+                    image_inspection_errors += 1
+                    warnings.append(
+                        f"Embedded images on page {page_number} could not be inspected."
+                    )
+
                 if page_text:
                     pages_with_text += 1
                     sections.append(ExtractedSection(f"page:{page_number}", page_text))
                 else:
                     pages_without_text += 1
-                    warnings.append(
-                        f"Page {page_number} contains no extractable text; it may be scanned or blank."
-                    )
+                    if image_count:
+                        warnings.append(
+                            f"Page {page_number} contains embedded images but no extractable text; "
+                            "it is a scanned-page OCR candidate."
+                        )
+                    else:
+                        warnings.append(
+                            f"Page {page_number} contains no extractable text; it may be scanned or blank."
+                        )
+                image_count = 0
 
             if pages_without_text and not page_errors:
                 warnings.append("Pages without embedded text require visual review; OCR may be needed.")
@@ -123,6 +147,9 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                 "pages_with_text": pages_with_text,
                 "pages_without_text": pages_without_text,
                 "page_errors": page_errors,
+                "pages_with_images": pages_with_images,
+                "embedded_image_count": embedded_image_count,
+                "image_inspection_errors": image_inspection_errors,
                 "text_page_ratio": round(pages_with_text / page_count, 4) if page_count else 0.0,
             }
             info = reader.metadata
