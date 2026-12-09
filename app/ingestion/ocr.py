@@ -1,11 +1,14 @@
-"""Optional OCR adapter for scanned PDF pages.
+"""Optional, resource-bounded OCR adapter for scanned PDF pages.
 
-Install the `ocr` extra and the system Tesseract executable to enable it.
-OCR is deliberately opt-in because it consumes additional CPU and memory.
+Install the optional PDFium/PyTesseract dependencies and the system Tesseract
+executable with the required language data. OCR remains opt-in.
 """
 from __future__ import annotations
 
-import shutil
+import re
+
+OCR_TIMEOUT_SECONDS = 30
+_LANGUAGE_PATTERN = re.compile(r"^[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)*$")
 
 
 class OCRUnavailableError(RuntimeError):
@@ -19,35 +22,54 @@ def extract_pdf_page_ocr(
     languages: str = "ara+eng",
     dpi: int = 200,
 ) -> str:
-    """OCR one 1-based PDF page using optional PyMuPDF and system Tesseract."""
-    if not shutil.which("tesseract"):
-        raise OCRUnavailableError(
-            "Tesseract is not installed; install it with Arabic and English language data."
-        )
+    """Render and OCR one 1-based PDF page, with a bounded Tesseract timeout."""
+    if not 72 <= dpi <= 300:
+        raise ValueError("OCR DPI must be between 72 and 300.")
+    if not _LANGUAGE_PATTERN.fullmatch(languages):
+        raise ValueError("OCR languages must be Tesseract codes separated by '+'.")
     try:
-        import fitz
+        import pypdfium2 as pdfium
+        import pytesseract
     except ImportError as exc:
         raise OCRUnavailableError(
             "Optional OCR support is missing; install the project with the 'ocr' extra."
         ) from exc
 
-    if not 1 <= dpi <= 300:
-        raise ValueError("OCR DPI must be between 1 and 300.")
-    if not languages or len(languages) > 64:
-        raise ValueError("OCR languages must be a non-empty language code list.")
-
+    document = None
+    page = None
+    bitmap = None
+    image = None
     try:
-        with fitz.open(stream=content, filetype="pdf") as document:
-            if page_number < 1 or page_number > document.page_count:
-                raise ValueError("OCR page number is outside the document.")
-            page = document.load_page(page_number - 1)
-            text_page = page.get_textpage_ocr(
-                language=languages,
-                dpi=dpi,
-                full=True,
-            )
-            return page.get_text(textpage=text_page).strip()
-    except OCRUnavailableError:
+        document = pdfium.PdfDocument(content)
+        if page_number < 1 or page_number > len(document):
+            raise ValueError("OCR page number is outside the document.")
+        page = document[page_number - 1]
+        bitmap = page.render(scale=dpi / 72)
+        image = bitmap.to_pil()
+        try:
+            return pytesseract.image_to_string(
+                image,
+                lang=languages,
+                timeout=OCR_TIMEOUT_SECONDS,
+            ).strip()
+        except pytesseract.TesseractNotFoundError as exc:
+            raise OCRUnavailableError(
+                "Tesseract is not installed; install it with Arabic and English language data."
+            ) from exc
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"OCR timed out or failed on PDF page {page_number}: {exc}"
+            ) from exc
+    except (OCRUnavailableError, ValueError, RuntimeError):
         raise
     except Exception as exc:
         raise RuntimeError(f"OCR failed on PDF page {page_number}: {exc}") from exc
+    finally:
+        if image is not None:
+            image.close()
+        if bitmap is not None:
+            bitmap.close()
+        if page is not None:
+            page.close()
+        if document is not None:
+            document.close()
