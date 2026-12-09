@@ -4,8 +4,8 @@
 - [ ] Add configuration validation and structured logging.
 - [ ] Implement secure upload controls, authentication, and document inventory.
 - [x] Add initial PDF, DOCX, TXT, and Markdown extraction with page/section provenance, including DOCX table rows (images, headers/footers, and full coverage remain incomplete).
-- [ ] Add OCR and layout-aware extraction for scanned documents.
-- [x] Add initial PDF page coverage metrics, per-page extraction warnings, and standard PDF metadata capture; OCR and visual page inspection remain open.
+- [ ] Add OCR and layout-aware extraction for scanned documents (embedded PDF image detection and OCR-candidate warnings are implemented; text recognition is not yet implemented).
+- [x] Add initial PDF page coverage metrics, embedded-image counts, per-page extraction warnings, and standard PDF metadata capture; OCR text recognition and visual layout inspection remain open.
 - [x] Implement initial SQLite persistence for original uploads, metadata, and source-aware extracted sections (local development only; production security and backup controls remain open).
 - [ ] Add semantic retrieval behind a replaceable interface.
 - [ ] Implement subject routing and domain analysis contracts.
