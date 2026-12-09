@@ -70,7 +70,7 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             raise ExtractionError("Text files must be UTF-8 encoded.") from exc
         sections = [
             ExtractedSection(locator=f"line-block:{i + 1}", text=block)
-            for i, block in enumerate(part.strip() for part in text.split("\\n\\n"))
+            for i, block in enumerate(part.strip() for part in text.split("\n\n"))
             if block
         ]
         if not sections and text.strip():
