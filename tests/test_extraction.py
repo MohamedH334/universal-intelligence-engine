@@ -87,18 +87,17 @@ def test_pdf_identifies_embedded_images_as_ocr_candidates(monkeypatch: pytest.Mo
     import pypdf
 
     class FakePage:
-        images = [object()]
+        def __init__(self) -> None:
+            self.images = [object()]
 
         def extract_text(self) -> str:
             return ""
 
     class FakeReader:
-        is_encrypted = False
-        pages = [FakePage()]
-        metadata = None
-
         def __init__(self, *_args: object, **_kwargs: object) -> None:
-            pass
+            self.is_encrypted = False
+            self.pages = [FakePage()]
+            self.metadata = None
 
     monkeypatch.setattr(pypdf, "PdfReader", FakeReader)
 
