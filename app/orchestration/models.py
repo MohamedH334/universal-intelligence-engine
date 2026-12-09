@@ -1,7 +1,7 @@
 """Task contracts for the AI agent orchestrator."""
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
@@ -26,8 +26,8 @@ class AgentTask:
     status: TaskStatus = TaskStatus.PENDING
     result: str | None = None
     error: str | None = None
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def __post_init__(self) -> None:
         if not self.objective.strip():
@@ -41,7 +41,7 @@ class AgentTask:
         if self.status is not TaskStatus.AWAITING_APPROVAL:
             raise ValueError("Only tasks awaiting approval can be approved.")
         self.status = TaskStatus.PENDING
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True)
