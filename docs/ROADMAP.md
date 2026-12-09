@@ -3,7 +3,7 @@
 - [x] Establish repository structure and minimal API entry point.
 - [ ] Add configuration validation and structured logging.
 - [ ] Implement secure upload controls, authentication, and document inventory.
-- [x] Add initial PDF, DOCX, TXT, and Markdown extraction with page/section provenance (tables, images, and full coverage remain incomplete).
+- [x] Add initial PDF, DOCX, TXT, and Markdown extraction with page/section provenance, including DOCX table rows (images, headers/footers, and full coverage remain incomplete).
 - [ ] Add OCR and layout-aware extraction for scanned documents.
 - [ ] Add processing coverage metrics and quality checks.
 - [x] Implement initial SQLite persistence for original uploads, metadata, and source-aware extracted sections (local development only; production security and backup controls remain open).
