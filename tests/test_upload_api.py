@@ -15,6 +15,8 @@ def test_extract_endpoint_persists_text_and_provenance() -> None:
     assert body["persisted"] is True
     assert body["document_id"]
     assert body["complete"] is True
+    assert body["coverage"] == {"section_count": 2}
+    assert body["metadata"] == {}
     assert [item["locator"] for item in body["sections"]] == [
         "line-block:1",
         "line-block:2",
