@@ -5,7 +5,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +58,7 @@ class SQLiteDocumentStore:
     def save(self, result: ExtractionResult, original_content: bytes) -> str:
         """Save a document and its extracted sections in one transaction."""
         document_id = str(uuid.uuid4())
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
         digest = hashlib.sha256(original_content).hexdigest()
         with self._connect() as connection:
             connection.execute(
