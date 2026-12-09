@@ -3,6 +3,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from app.core.config import settings
 from app.ingestion.extract import MAX_FILE_BYTES, ExtractionError, extract_document
 from app.knowledge.store import SQLiteDocumentStore
+from app.orchestration.api import create_orchestration_router
+from app.orchestration.store import SQLiteTaskStore
 
 app = FastAPI(
     title="Universal Intelligence Engine",
@@ -12,6 +14,8 @@ app = FastAPI(
 
 database_path = settings.database_url.removeprefix("sqlite:///")
 document_store = SQLiteDocumentStore(database_path)
+task_store = SQLiteTaskStore(database_path)
+app.include_router(create_orchestration_router(task_store))
 
 
 @app.get("/health", tags=["system"])
