@@ -87,7 +87,9 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                 try:
                     decrypted = reader.decrypt("")
                 except Exception as exc:
-                    raise ExtractionError("Encrypted PDF requires a supported password workflow.") from exc
+                    raise ExtractionError(
+                        "Encrypted PDF requires a supported password workflow."
+                    ) from exc
                 if not decrypted:
                     raise ExtractionError("Encrypted PDF requires a supported password workflow.")
 
@@ -101,13 +103,17 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                 except Exception:
                     page_text = ""
                     page_errors += 1
-                    warnings.append(f"Page {page_number} could not be extracted; manual review or OCR may be required.")
+                    warnings.append(
+                        f"Page {page_number} could not be extracted; manual review or OCR may be required."
+                    )
                 if page_text:
                     pages_with_text += 1
                     sections.append(ExtractedSection(f"page:{page_number}", page_text))
                 else:
                     pages_without_text += 1
-                    warnings.append(f"Page {page_number} contains no extractable text; it may be scanned or blank.")
+                    warnings.append(
+                        f"Page {page_number} contains no extractable text; it may be scanned or blank."
+                    )
 
             if pages_without_text and not page_errors:
                 warnings.append("Pages without embedded text require visual review; OCR may be needed.")
