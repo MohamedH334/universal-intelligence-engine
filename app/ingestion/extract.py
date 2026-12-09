@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf", ".docx"}
@@ -40,6 +41,21 @@ def _check_file(path: Path, content: bytes) -> str:
     return suffix
 
 
+def _iter_docx_blocks(document: object) -> Iterator[object]:
+    """Yield top-level paragraphs and tables in their original document order."""
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+    from docx.oxml.text.paragraph import CT_P
+    from docx.oxml.table import CT_Tbl
+
+    body = document.element.body
+    for child in body.iterchildren():
+        if isinstance(child, CT_P):
+            yield Paragraph(child, document)
+        elif isinstance(child, CT_Tbl):
+            yield Table(child, document)
+
+
 def extract_document(filename: str, content: bytes) -> ExtractionResult:
     """Extract text while retaining page/section locators and uncertainty."""
     path = Path(filename)
@@ -54,7 +70,7 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             raise ExtractionError("Text files must be UTF-8 encoded.") from exc
         sections = [
             ExtractedSection(locator=f"line-block:{i + 1}", text=block)
-            for i, block in enumerate(part.strip() for part in text.split("\n\n"))
+            for i, block in enumerate(part.strip() for part in text.split("\\n\\n"))
             if block
         ]
         if not sections and text.strip():
@@ -79,26 +95,43 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
     elif suffix == ".docx":
         try:
             from docx import Document
+            from docx.table import Table
+            from docx.text.paragraph import Paragraph
 
             document = Document(io.BytesIO(content))
-            paragraphs = [p.text.strip() for p in document.paragraphs if p.text.strip()]
-            if paragraphs:
-                sections = [
-                    ExtractedSection(f"paragraph:{i + 1}", paragraph)
-                    for i, paragraph in enumerate(paragraphs)
-                ]
-            else:
-                warnings.append(
-                    "No paragraph text found; tables and embedded objects are not yet extracted."
-                )
+            paragraph_number = 0
+            table_number = 0
+            for block in _iter_docx_blocks(document):
+                if isinstance(block, Paragraph):
+                    paragraph_text = block.text.strip()
+                    if paragraph_text:
+                        paragraph_number += 1
+                        sections.append(
+                            ExtractedSection(f"paragraph:{paragraph_number}", paragraph_text)
+                        )
+                elif isinstance(block, Table):
+                    table_number += 1
+                    for row_number, row in enumerate(block.rows, start=1):
+                        cell_texts = [
+                            " ".join(part.strip() for part in cell.text.splitlines() if part.strip())
+                            for cell in row.cells
+                        ]
+                        row_text = " | ".join(value for value in cell_texts if value)
+                        if row_text:
+                            sections.append(
+                                ExtractedSection(
+                                    f"table:{table_number}:row:{row_number}", row_text
+                                )
+                            )
+            warnings.append(
+                "DOCX headers, footers, images, and embedded objects are not yet included "
+                "in coverage."
+            )
         except Exception as exc:
             raise ExtractionError(f"Could not parse DOCX: {exc}") from exc
 
     extracted = sum(len(section.text) for section in sections)
     complete = bool(sections) and not warnings
-    if suffix == ".docx":
-        warnings.append("DOCX tables, images, and embedded objects are not yet included in coverage.")
-        complete = False
 
     return ExtractionResult(
         filename=path.name,
