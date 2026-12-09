@@ -25,6 +25,32 @@ def test_create_task_requires_approval_and_persists_it(tmp_path) -> None:
     assert client.get(f"/orchestration/tasks/{task['id']}").json()["id"] == task["id"]
 
 
+def test_task_list_returns_created_tasks(tmp_path) -> None:
+    client = make_client(tmp_path)
+    first = client.post(
+        "/orchestration/tasks",
+        json={"objective": "First task"},
+    ).json()
+    second = client.post(
+        "/orchestration/tasks",
+        json={"objective": "Second task"},
+    ).json()
+
+    response = client.get("/orchestration/tasks")
+
+    assert response.status_code == 200
+    task_ids = {task["id"] for task in response.json()}
+    assert task_ids == {first["id"], second["id"]}
+
+
+def test_task_list_limit_is_validated(tmp_path) -> None:
+    client = make_client(tmp_path)
+
+    assert client.get("/orchestration/tasks?limit=1").status_code == 200
+    assert client.get("/orchestration/tasks?limit=0").status_code == 422
+    assert client.get("/orchestration/tasks?limit=501").status_code == 422
+
+
 def test_approval_changes_state_and_records_audit_without_execution(tmp_path) -> None:
     client = make_client(tmp_path)
     created = client.post(
