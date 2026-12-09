@@ -117,8 +117,9 @@ def test_pdf_identifies_embedded_images_as_ocr_candidates(monkeypatch: pytest.Mo
 def test_pdf_uses_optional_ocr_for_pages_without_native_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import app.ingestion.ocr
     import pypdf
+
+    import app.ingestion.ocr
 
     class FakePage:
         images = ()
@@ -153,8 +154,9 @@ def test_pdf_uses_optional_ocr_for_pages_without_native_text(
 def test_pdf_ocr_failure_is_reported_without_losing_native_extraction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import app.ingestion.ocr
     import pypdf
+
+    import app.ingestion.ocr
 
     class FakePage:
         images = ()
