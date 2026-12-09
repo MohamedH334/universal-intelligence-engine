@@ -2,11 +2,11 @@
 
 - [x] Establish repository structure and minimal API entry point.
 - [ ] Add configuration validation and structured logging.
-- [ ] Implement secure upload and document inventory.
+- [ ] Implement secure upload controls, authentication, and document inventory.
 - [x] Add initial PDF, DOCX, TXT, and Markdown extraction with page/section provenance (tables, images, and full coverage remain incomplete).
 - [ ] Add OCR and layout-aware extraction for scanned documents.
 - [ ] Add processing coverage metrics and quality checks.
-- [ ] Implement persistent metadata and source-aware knowledge storage.
+- [x] Implement initial SQLite persistence for original uploads, metadata, and source-aware extracted sections (local development only; production security and backup controls remain open).
 - [ ] Add semantic retrieval behind a replaceable interface.
 - [ ] Implement subject routing and domain analysis contracts.
 - [ ] Implement evidence comparison, contradiction, and gap analysis.
