@@ -39,6 +39,8 @@ class SQLiteDocumentStore:
                     extracted_characters INTEGER NOT NULL,
                     complete INTEGER NOT NULL,
                     warnings_json TEXT NOT NULL,
+                    coverage_json TEXT NOT NULL DEFAULT '{}',
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
                     original_content BLOB NOT NULL,
                     created_at TEXT NOT NULL
                 );
@@ -54,6 +56,18 @@ class SQLiteDocumentStore:
                     ON document_sections(document_id, ordinal);
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(documents)").fetchall()
+            }
+            if "coverage_json" not in columns:
+                connection.execute(
+                    "ALTER TABLE documents ADD COLUMN coverage_json TEXT NOT NULL DEFAULT '{}'"
+                )
+            if "metadata_json" not in columns:
+                connection.execute(
+                    "ALTER TABLE documents ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     def save(self, result: ExtractionResult, original_content: bytes) -> str:
         """Save a document and its extracted sections in one transaction."""
@@ -66,8 +80,8 @@ class SQLiteDocumentStore:
                 INSERT INTO documents (
                     id, filename, media_type, sha256, byte_size,
                     extracted_characters, complete, warnings_json,
-                    original_content, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    coverage_json, metadata_json, original_content, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     document_id,
@@ -78,6 +92,8 @@ class SQLiteDocumentStore:
                     result.extracted_characters,
                     int(result.complete),
                     json.dumps(result.warnings, ensure_ascii=False),
+                    json.dumps(result.coverage, ensure_ascii=False),
+                    json.dumps(result.metadata, ensure_ascii=False),
                     sqlite3.Binary(original_content),
                     created_at,
                 ),
@@ -100,7 +116,8 @@ class SQLiteDocumentStore:
             document = connection.execute(
                 """
                 SELECT id, filename, media_type, sha256, byte_size,
-                       extracted_characters, complete, warnings_json, created_at
+                       extracted_characters, complete, warnings_json,
+                       coverage_json, metadata_json, created_at
                 FROM documents WHERE id = ?
                 """,
                 (document_id,),
@@ -118,5 +135,7 @@ class SQLiteDocumentStore:
         record = dict(document)
         record["complete"] = bool(record["complete"])
         record["warnings"] = json.loads(record.pop("warnings_json"))
+        record["coverage"] = json.loads(record.pop("coverage_json"))
+        record["metadata"] = json.loads(record.pop("metadata_json"))
         record["sections"] = [dict(section) for section in sections]
         return record
