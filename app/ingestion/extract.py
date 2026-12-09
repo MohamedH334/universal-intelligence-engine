@@ -1,8 +1,8 @@
 """Small, provenance-aware document extraction foundation."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import io
+from dataclasses import dataclass
 from pathlib import Path
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -63,7 +63,6 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
     elif suffix == ".pdf":
         try:
             from pypdf import PdfReader
-            import io
 
             reader = PdfReader(io.BytesIO(content), strict=False)
             for page_number, page in enumerate(reader.pages, start=1):
@@ -89,7 +88,9 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
                     for i, paragraph in enumerate(paragraphs)
                 ]
             else:
-                warnings.append("No paragraph text found; tables and embedded objects are not yet extracted.")
+                warnings.append(
+                    "No paragraph text found; tables and embedded objects are not yet extracted."
+                )
         except Exception as exc:
             raise ExtractionError(f"Could not parse DOCX: {exc}") from exc
 
