@@ -25,7 +25,7 @@ def root() -> dict[str, str]:
 
 
 @app.post("/documents/extract", tags=["documents"])
-async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, object]:
+async def extract_uploaded_document(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B008
     """Extract a temporary upload; this endpoint does not persist the original file."""
     content = await file.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
