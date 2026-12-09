@@ -4,7 +4,7 @@ from app.ingestion.extract import ExtractionError, extract_document
 
 
 def test_extracts_utf8_text_with_locators() -> None:
-    result = extract_document("sample.txt", "First paragraph.\n\nSecond paragraph.".encode())
+    result = extract_document("sample.txt", b"First paragraph.\n\nSecond paragraph.")
     assert len(result.sections) == 2
     assert result.sections[0].locator == "line-block:1"
     assert result.complete
