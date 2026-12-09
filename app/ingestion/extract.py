@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf", ".docx"}
@@ -43,10 +43,10 @@ def _check_file(path: Path, content: bytes) -> str:
 
 def _iter_docx_blocks(document: object) -> Iterator[object]:
     """Yield top-level paragraphs and tables in their original document order."""
+    from docx.oxml.table import CT_Tbl
+    from docx.oxml.text.paragraph import CT_P
     from docx.table import Table
     from docx.text.paragraph import Paragraph
-    from docx.oxml.text.paragraph import CT_P
-    from docx.oxml.table import CT_Tbl
 
     body = document.element.body
     for child in body.iterchildren():
