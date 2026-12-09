@@ -81,6 +81,7 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
     elif suffix == ".pdf":
         try:
             from pypdf import PdfReader
+            from pypdf.errors import PdfReadError
 
             reader = PdfReader(io.BytesIO(content), strict=False)
             if reader.is_encrypted:
@@ -100,7 +101,7 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
             for page_number, page in enumerate(reader.pages, start=1):
                 try:
                     page_text = (page.extract_text() or "").strip()
-                except Exception:
+                except (PdfReadError, KeyError, TypeError, ValueError):
                     page_text = ""
                     page_errors += 1
                     warnings.append(
