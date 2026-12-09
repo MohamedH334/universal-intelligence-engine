@@ -7,7 +7,7 @@ A modular, Arabic-first, multilingual platform for reading books, extracting tra
 This repository is an **early development foundation**, not a finished or production-ready platform.
 
 Implemented:
-- FastAPI service with health and root endpoints.
+- FastAPI service with health, root, and temporary document extraction endpoints.
 - Initial upload-format extraction for UTF-8 TXT/Markdown, text-based PDF, and DOCX paragraphs.
 - Page/paragraph locators, extraction warnings, and conservative completeness reporting.
 - Baseline screening that excludes the music subject domain and blocks explicit requests to target or harm religious groups.
