@@ -7,19 +7,26 @@ A modular, Arabic-first, multilingual platform for reading books, extracting tra
 This repository is an **early development foundation**, not a finished or production-ready platform.
 
 Implemented:
-- FastAPI service with health, root, and temporary document extraction endpoints.
+- FastAPI service with health, root, document extraction, and document retrieval endpoints.
 - Initial upload-format extraction for UTF-8 TXT/Markdown, text-based PDF, and DOCX paragraphs.
 - Page/paragraph locators, extraction warnings, and conservative completeness reporting.
+- Local SQLite persistence for original uploaded bytes, document metadata, extraction warnings, and ordered text sections.
 - Baseline screening that excludes the music subject domain and blocks explicit requests to target or harm religious groups.
-- Initial automated tests and GitHub Actions test workflow.
+- Automated tests and GitHub Actions test workflow.
 
 Not implemented yet:
 - OCR for scanned books and layout/table/image extraction.
-- Persistent user accounts, permissions, document storage, and audit logs.
+- Authentication, multi-user permissions, encrypted storage, backups, and production audit logs.
 - Semantic/vector search and knowledge graph.
 - Real domain-specific analysis engines or LLM integration.
 - Advanced evidence reasoning, contradiction detection, and gap analysis.
 - Arabic mobile interface and cloud deployment.
+
+## Storage notes
+
+The current SQLite store is a local development foundation. It stores uploaded file bytes and extracted text in the configured database file. It is not yet suitable for public or multi-user deployment: authentication, authorization, encryption, backup/restore, retention controls, and operational monitoring are still required.
+
+Set `UIE_DATABASE_URL` to a SQLite URL such as `sqlite:///./data/uie.sqlite3` to choose the database location.
 
 ## Project principles
 
