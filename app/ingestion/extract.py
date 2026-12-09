@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import io
 from pathlib import Path
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -79,7 +80,6 @@ def extract_document(filename: str, content: bytes) -> ExtractionResult:
     elif suffix == ".docx":
         try:
             from docx import Document
-            import io
 
             document = Document(io.BytesIO(content))
             paragraphs = [p.text.strip() for p in document.paragraphs if p.text.strip()]
