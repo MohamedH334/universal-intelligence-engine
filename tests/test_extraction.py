@@ -71,9 +71,41 @@ def test_pdf_reports_page_coverage_and_metadata() -> None:
         "pages_with_text": 0,
         "pages_without_text": 2,
         "page_errors": 0,
+        "pages_with_images": 0,
+        "embedded_image_count": 0,
+        "image_inspection_errors": 0,
         "text_page_ratio": 0.0,
     }
     assert result.metadata["title"] == "Coverage test"
     assert result.metadata["author"] == "Test Author"
     assert not result.complete
     assert any("OCR may be needed" in warning for warning in result.warnings)
+
+
+
+def test_pdf_identifies_embedded_images_as_ocr_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pypdf
+
+    class FakePage:
+        images = [object()]
+
+        def extract_text(self) -> str:
+            return ""
+
+    class FakeReader:
+        is_encrypted = False
+        pages = [FakePage()]
+        metadata = None
+
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+    monkeypatch.setattr(pypdf, "PdfReader", FakeReader)
+
+    result = extract_document("scanned.pdf", b"%PDF-test")
+
+    assert result.coverage["pages_with_images"] == 1
+    assert result.coverage["embedded_image_count"] == 1
+    assert result.coverage["image_inspection_errors"] == 0
+    assert any("scanned-page OCR candidate" in warning for warning in result.warnings)
+    assert not result.complete
