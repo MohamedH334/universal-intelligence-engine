@@ -11,6 +11,19 @@ def make_client(tmp_path) -> TestClient:
     return TestClient(app)
 
 
+def test_provider_list_reports_remote_providers_disabled(tmp_path) -> None:
+    client = make_client(tmp_path)
+
+    response = client.get("/orchestration/providers")
+
+    assert response.status_code == 200
+    providers = {provider["name"]: provider for provider in response.json()}
+    assert providers["manual"]["enabled"] is True
+    assert providers["gemini"]["enabled"] is False
+    assert providers["claude"]["enabled"] is False
+    assert providers["opencode"]["enabled"] is False
+
+
 def test_create_task_requires_approval_and_persists_it(tmp_path) -> None:
     client = make_client(tmp_path)
     response = client.post(
