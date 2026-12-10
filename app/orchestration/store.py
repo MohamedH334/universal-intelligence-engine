@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from app.orchestration.models import AgentTask, TaskStatus
+from app.orchestration.queue import SQLiteTaskQueue
 
 
 class SQLiteTaskStore:
@@ -123,3 +124,47 @@ class SQLiteTaskStore:
                 (task_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+
+    def approve_and_enqueue(self, task_id: str) -> AgentTask | None:
+        """Atomically approve a task and place it in the durable queue."""
+        from datetime import UTC, datetime
+
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                return None
+
+            task = self._deserialize(row["payload"])
+            task.approve()
+            SQLiteTaskQueue.initialize(connection)
+            inserted = SQLiteTaskQueue.enqueue_on(
+                connection,
+                task.id,
+                f"approved-task:{task.id}",
+            )
+            if not inserted:
+                connection.rollback()
+                raise ValueError("Task already has a queue entry.")
+
+            connection.execute(
+                """UPDATE agent_tasks SET payload = ?, updated_at = ?
+                   WHERE id = ?""",
+                (self._serialize(task), task.updated_at.isoformat(), task.id),
+            )
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    task.id,
+                    "task_approved_and_queued",
+                    json.dumps({"queue_status": "queued"}),
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+            connection.commit()
+            return task
