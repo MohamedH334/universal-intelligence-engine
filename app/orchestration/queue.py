@@ -190,8 +190,9 @@ class SQLiteTaskQueue:
             cursor = connection.execute(
                 """UPDATE task_queue SET status = 'completed', lease_owner = NULL,
                    lease_expires_at = NULL, updated_at = ?
-                   WHERE task_id = ? AND status = 'leased' AND lease_owner = ?""",
-                (current_text, task_id, worker_id),
+                   WHERE task_id = ? AND status = 'leased' AND lease_owner = ?
+                     AND lease_expires_at > ?""",
+                (current_text, task_id, worker_id, current_text),
             )
         return cursor.rowcount == 1
 
@@ -214,8 +215,9 @@ class SQLiteTaskQueue:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """SELECT attempts, max_attempts FROM task_queue
-                   WHERE task_id = ? AND status = 'leased' AND lease_owner = ?""",
-                (task_id, worker_id),
+                   WHERE task_id = ? AND status = 'leased' AND lease_owner = ?
+                     AND lease_expires_at > ?""",
+                (task_id, worker_id, current_text),
             ).fetchone()
             if row is None:
                 connection.rollback()
