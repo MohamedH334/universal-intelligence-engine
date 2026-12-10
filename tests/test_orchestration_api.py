@@ -119,3 +119,12 @@ def test_worker_readiness_is_read_only_and_reports_blocked_manual_task(tmp_path)
     assert payload["blocked_task_ids"] == [created["id"]]
     queued = SQLiteTaskQueue(tmp_path / "tasks.sqlite3").get(created["id"])
     assert queued["status"] == "queued"
+
+
+def test_worker_readiness_validates_pagination_parameters(tmp_path) -> None:
+    client = make_client(tmp_path)
+
+    assert client.get("/orchestration/worker/readiness?limit=1&offset=0").status_code == 200
+    assert client.get("/orchestration/worker/readiness?limit=0").status_code == 422
+    assert client.get("/orchestration/worker/readiness?limit=501").status_code == 422
+    assert client.get("/orchestration/worker/readiness?offset=-1").status_code == 422
