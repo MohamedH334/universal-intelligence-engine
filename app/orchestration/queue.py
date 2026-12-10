@@ -205,6 +205,20 @@ class SQLiteTaskQueue:
             connection.commit()
             return True
 
+    def list_queued_task_ids(self, *, limit: int = 501, offset: int = 0) -> list[str]:
+        """Return queued task IDs in stable order for paginated inspection."""
+        if not 1 <= limit <= 501:
+            raise ValueError("limit must be between 1 and 501.")
+        if offset < 0:
+            raise ValueError("offset must not be negative.")
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT task_id FROM task_queue WHERE status = 'queued'
+                   ORDER BY created_at, task_id LIMIT ? OFFSET ?""",
+                (limit, offset),
+            ).fetchall()
+        return [row["task_id"] for row in rows]
+
     def get(self, task_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
