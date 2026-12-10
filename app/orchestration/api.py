@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.orchestration.models import AgentTask
 from app.orchestration.registry import build_default_registry
-from app.orchestration.store import SQLiteTaskStore
 from app.orchestration.queue import SQLiteTaskQueue
+from app.orchestration.store import SQLiteTaskStore
 from app.orchestration.worker import inspect_worker_readiness
 
 
