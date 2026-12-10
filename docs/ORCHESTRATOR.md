@@ -50,11 +50,24 @@ development and tests. It supports:
 
 This is queue storage only: no background worker is started, no provider is
 called, and task approval does not automatically enqueue or execute work.
-The queue table is separate from the task record table, so integration must
-be added deliberately with transaction and recovery tests.
+The queue table is separate from the task record table. The approval endpoint now
+updates the task and inserts its idempotent queue record in one transaction, so
+a crash cannot leave an approved task without its queue entry (or vice versa).
 
 SQLite is not a multi-instance production queue. Before running multiple cloud
 workers, replace this development primitive with a managed database/queue that
 provides transactional claiming or equivalent visibility-timeout semantics.
 Production work also requires authenticated worker identities, authorization,
 monitoring, dead-letter handling, retention, backups, and operational limits.
+
+
+### Approval-to-queue behavior
+
+The approval endpoint now performs a single database transaction that:
+1. Reads the current task state and rejects repeated approvals.
+2. Moves the task from `awaiting_approval` to `pending`.
+3. Inserts a queue record keyed by the task ID.
+4. Appends an audit event named `task_approved_and_queued`.
+
+This is still enqueue-only. A worker/dispatcher is not started, and queued tasks
+are not sent to Gemini, Claude, OpenCode, or any remote service.
