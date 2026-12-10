@@ -98,3 +98,24 @@ def test_missing_task_returns_not_found(tmp_path) -> None:
     client = make_client(tmp_path)
     assert client.get("/orchestration/tasks/not-real").status_code == 404
     assert client.post("/orchestration/tasks/not-real/approve").status_code == 404
+
+
+def test_worker_readiness_is_read_only_and_reports_blocked_manual_task(tmp_path) -> None:
+    client = make_client(tmp_path)
+    created = client.post(
+        "/orchestration/tasks",
+        json={"objective": "Human review"},
+    ).json()
+    assert client.post(f"/orchestration/tasks/{created['id']}/approve").status_code == 200
+
+    response = client.get("/orchestration/worker/readiness")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["mode"] == "inspection_only"
+    assert payload["worker_running"] is False
+    assert payload["provider_calls_enabled"] is False
+    assert payload["eligible_task_ids"] == []
+    assert payload["blocked_task_ids"] == [created["id"]]
+    queued = SQLiteTaskQueue(tmp_path / "tasks.sqlite3").get(created["id"])
+    assert queued["status"] == "queued"
