@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 from app.orchestration.models import AgentTask
 from app.orchestration.registry import build_default_registry
 from app.orchestration.store import SQLiteTaskStore
+from app.orchestration.queue import SQLiteTaskQueue
+from app.orchestration.worker import inspect_worker_readiness
 
 
 class CreateTaskRequest(BaseModel):
@@ -21,6 +23,7 @@ def create_orchestration_router(store: SQLiteTaskStore) -> APIRouter:
     """Create task routes around an injected development store."""
     router = APIRouter(prefix="/orchestration", tags=["orchestration"])
     registry = build_default_registry()
+    queue = SQLiteTaskQueue(store.database_path)
 
     @router.get("/providers")
     def list_providers() -> list[dict[str, object]]:
@@ -34,6 +37,18 @@ def create_orchestration_router(store: SQLiteTaskStore) -> APIRouter:
             for provider in registry.values()
             for capability in [provider.capabilities()]
         ]
+
+    @router.get("/worker/readiness")
+    def worker_readiness() -> dict[str, object]:
+        """Report dispatch readiness without claiming work or calling providers."""
+        readiness = inspect_worker_readiness(queue, store, registry)
+        return {
+            "mode": "inspection_only",
+            "worker_running": False,
+            "provider_calls_enabled": False,
+            "eligible_task_ids": list(readiness.eligible_task_ids),
+            "blocked_task_ids": list(readiness.blocked_task_ids),
+        }
 
     @router.post("/tasks", status_code=201)
     def create_task(request: CreateTaskRequest) -> AgentTask:
