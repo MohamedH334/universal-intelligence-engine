@@ -26,6 +26,7 @@ The readiness check is not a running worker and does not mean Gemini, Claude, or
 ## Local development API
 
 - `GET /orchestration/providers` lists provider availability.
+- `GET /orchestration/worker/readiness` reports queued task IDs that are blocked or eligible, in inspection-only mode; it never claims tasks or calls providers.
 - `POST /orchestration/tasks` creates a task in `awaiting_approval`.
 - `GET /orchestration/tasks` and `GET /orchestration/tasks/{task_id}` list and retrieve tasks.
 - `POST /orchestration/tasks/{task_id}/approve` moves a task to `pending` and queues it atomically; it does not execute it.
