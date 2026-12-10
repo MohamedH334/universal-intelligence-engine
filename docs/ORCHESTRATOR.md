@@ -18,6 +18,7 @@ This module defines provider-neutral tasks, human approval, an audit trail, and 
 
 - It identifies queued tasks assigned to explicitly enabled, non-manual providers.
 - It classifies manual, missing, and disabled providers as blocked.
+- It reads directly from the queue in stable, paginated order rather than relying on the newest 500 stored tasks; callers can use `limit` (1–500), `offset`, and `has_more` to inspect every queued task.
 - It does not claim queue items, change task state, start a background process, or send task content anywhere.
 - This is intentional: the project does not yet have a safe execution lifecycle with heartbeat/lease renewal, bounded provider timeouts, cancellation, and authenticated worker identity.
 
@@ -26,7 +27,7 @@ The readiness check is not a running worker and does not mean Gemini, Claude, or
 ## Local development API
 
 - `GET /orchestration/providers` lists provider availability.
-- `GET /orchestration/worker/readiness` reports queued task IDs that are blocked or eligible, in inspection-only mode; it never claims tasks or calls providers.
+- `GET /orchestration/worker/readiness?limit=100&offset=0` reports a page of queued task IDs that are blocked or eligible, plus `has_more`; it never claims tasks or calls providers.
 - `POST /orchestration/tasks` creates a task in `awaiting_approval`.
 - `GET /orchestration/tasks` and `GET /orchestration/tasks/{task_id}` list and retrieve tasks.
 - `POST /orchestration/tasks/{task_id}/approve` moves a task to `pending` and queues it atomically; it does not execute it.
