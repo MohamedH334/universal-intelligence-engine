@@ -18,25 +18,62 @@ class SQLiteTaskQueue:
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
-            connection.execute(
-                """CREATE TABLE IF NOT EXISTS task_queue (
-                    task_id TEXT PRIMARY KEY,
-                    idempotency_key TEXT NOT NULL UNIQUE,
-                    status TEXT NOT NULL,
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    max_attempts INTEGER NOT NULL,
-                    available_at TEXT NOT NULL,
-                    lease_owner TEXT,
-                    lease_expires_at TEXT,
-                    last_error TEXT,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )"""
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_task_queue_ready "
-                "ON task_queue(status, available_at, created_at)"
-            )
+            self.initialize(connection)
+
+    @staticmethod
+    def initialize(connection: sqlite3.Connection) -> None:
+        """Create queue tables on an existing transaction connection."""
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS task_queue (
+                task_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL,
+                available_at TEXT NOT NULL,
+                lease_owner TEXT,
+                lease_expires_at TEXT,
+                last_error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_task_queue_ready "
+            "ON task_queue(status, available_at, created_at)"
+        )
+
+    @staticmethod
+    def enqueue_on(
+        connection: sqlite3.Connection,
+        task_id: str,
+        idempotency_key: str,
+        *,
+        max_attempts: int = 3,
+        available_at: datetime | None = None,
+    ) -> bool:
+        """Enqueue within a caller-owned transaction."""
+        if not task_id.strip() or not idempotency_key.strip():
+            raise ValueError("Task ID and idempotency key must not be empty.")
+        if not 1 <= max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10.")
+        now = datetime.now(UTC)
+        ready_at = available_at or now
+        cursor = connection.execute(
+            """INSERT OR IGNORE INTO task_queue(
+                task_id, idempotency_key, status, attempts, max_attempts,
+                available_at, created_at, updated_at
+            ) VALUES (?, ?, 'queued', 0, ?, ?, ?, ?)""",
+            (
+                task_id,
+                idempotency_key,
+                max_attempts,
+                SQLiteTaskQueue._timestamp(ready_at),
+                SQLiteTaskQueue._timestamp(now),
+                SQLiteTaskQueue._timestamp(now),
+            ),
+        )
+        return cursor.rowcount == 1
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -58,28 +95,11 @@ class SQLiteTaskQueue:
         available_at: datetime | None = None,
     ) -> bool:
         """Insert once; duplicate task IDs or idempotency keys are ignored."""
-        if not task_id.strip() or not idempotency_key.strip():
-            raise ValueError("Task ID and idempotency key must not be empty.")
-        if not 1 <= max_attempts <= 10:
-            raise ValueError("max_attempts must be between 1 and 10.")
-        now = datetime.now(UTC)
-        ready_at = available_at or now
         with self._connect() as connection:
-            cursor = connection.execute(
-                """INSERT OR IGNORE INTO task_queue(
-                    task_id, idempotency_key, status, attempts, max_attempts,
-                    available_at, created_at, updated_at
-                ) VALUES (?, ?, 'queued', 0, ?, ?, ?, ?)""",
-                (
-                    task_id,
-                    idempotency_key,
-                    max_attempts,
-                    self._timestamp(ready_at),
-                    self._timestamp(now),
-                    self._timestamp(now),
-                ),
+            return self.enqueue_on(
+                connection, task_id, idempotency_key,
+                max_attempts=max_attempts, available_at=available_at,
             )
-        return cursor.rowcount == 1
 
     def claim_next(
         self,
