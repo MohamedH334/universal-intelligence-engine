@@ -129,3 +129,42 @@ def test_expired_worker_cannot_complete_or_fail_task(tmp_path) -> None:
     assert reclaimed is not None
     assert reclaimed["lease_owner"] == "worker-b"
     assert reclaimed["attempts"] == 2
+
+
+
+def test_concurrent_workers_claim_each_queued_task_at_most_once(tmp_path) -> None:
+    queue = SQLiteTaskQueue(tmp_path / "queue.sqlite3")
+    task_ids = [f"task-{index}" for index in range(12)]
+    for task_id in task_ids:
+        queue.enqueue(task_id, f"request-{task_id}")
+
+    worker_ids = [f"worker-{index}" for index in range(12)]
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        claims = list(pool.map(queue.claim_next, worker_ids))
+
+    claimed_ids = [claim["task_id"] for claim in claims if claim is not None]
+    assert len(claimed_ids) == len(task_ids)
+    assert len(set(claimed_ids)) == len(task_ids)
+    assert set(claimed_ids) == set(task_ids)
+
+
+def test_repeated_worker_crashes_exhaust_bounded_attempts(tmp_path) -> None:
+    queue = SQLiteTaskQueue(tmp_path / "queue.sqlite3")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    queue.enqueue("task-crash", "request-crash", max_attempts=2, available_at=now)
+
+    first = queue.claim_next("worker-a", lease_seconds=5, now=now)
+    second = queue.claim_next(
+        "worker-b", lease_seconds=5, now=now + timedelta(seconds=6)
+    )
+    assert first is not None
+    assert second is not None
+    assert second["attempts"] == 2
+    assert second["lease_owner"] == "worker-b"
+
+    assert queue.claim_next(
+        "worker-c", now=now + timedelta(seconds=12)
+    ) is None
+    final_state = queue.get("task-crash")
+    assert final_state["status"] == "failed"
+    assert final_state["attempts"] == 2
