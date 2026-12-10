@@ -49,7 +49,7 @@ development and tests. It supports:
 - A maximum of ten attempts per queued item and bounded lease/retry durations.
 
 This is queue storage only: no background worker is started, no provider is
-called, and task approval does not automatically enqueue or execute work.
+called, and task approval only enqueues work without executing it.
 The queue table is separate from the task record table. The approval endpoint now
 updates the task and inserts its idempotent queue record in one transaction, so
 a crash cannot leave an approved task without its queue entry (or vice versa).
