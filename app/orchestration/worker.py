@@ -14,37 +14,49 @@ from app.orchestration.store import SQLiteTaskStore
 
 @dataclass(frozen=True, slots=True)
 class WorkerReadiness:
-    """A read-only snapshot of tasks that could be dispatched safely."""
+    """A paginated, read-only snapshot of queued task readiness."""
 
     eligible_task_ids: tuple[str, ...]
     blocked_task_ids: tuple[str, ...]
+    has_more: bool
 
 
 def inspect_worker_readiness(
     queue: SQLiteTaskQueue,
     store: SQLiteTaskStore,
     providers: dict[str, AgentProvider],
+    *,
+    limit: int = 100,
+    offset: int = 0,
 ) -> WorkerReadiness:
-    """Find queued tasks with enabled non-manual providers, without claiming them."""
+    """Inspect one page of queued tasks without claiming or dispatching them."""
+    if not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500.")
+    if offset < 0:
+        raise ValueError("offset must not be negative.")
+
+    task_ids = queue.list_queued_task_ids(limit=limit + 1, offset=offset)
+    has_more = len(task_ids) > limit
     eligible: list[str] = []
     blocked: list[str] = []
 
-    for task in store.list_tasks(limit=500):
-        queue_item = queue.get(task.id)
-        if queue_item is None or queue_item["status"] != "queued":
+    for task_id in task_ids[:limit]:
+        task = store.get(task_id)
+        if task is None:
+            blocked.append(task_id)
             continue
-
         provider = providers.get(task.assigned_provider)
         if (
             provider is not None
             and provider.name != "manual"
             and provider.capabilities().enabled
         ):
-            eligible.append(task.id)
+            eligible.append(task_id)
         else:
-            blocked.append(task.id)
+            blocked.append(task_id)
 
     return WorkerReadiness(
         eligible_task_ids=tuple(eligible),
         blocked_task_ids=tuple(blocked),
+        has_more=has_more,
     )
