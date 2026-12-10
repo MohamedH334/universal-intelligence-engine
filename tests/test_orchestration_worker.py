@@ -52,3 +52,34 @@ def test_readiness_only_reports_queued_tasks(tmp_path) -> None:
 
     assert readiness.eligible_task_ids == ()
     assert readiness.blocked_task_ids == ()
+
+
+def test_readiness_is_paginated_and_reports_more_queued_tasks(tmp_path) -> None:
+    database = tmp_path / "orchestrator.sqlite3"
+    queue = SQLiteTaskQueue(database)
+    store = SQLiteTaskStore(database)
+    providers = {"manual": ManualProvider()}
+    tasks = [
+        AgentTask(
+            objective=f"Human review {index}",
+            assigned_provider="manual",
+            requires_approval=False,
+        )
+        for index in range(3)
+    ]
+    for task in tasks:
+        store.save(task)
+        queue.enqueue(task.id, f"approved-task:{task.id}")
+
+    first_page = inspect_worker_readiness(
+        queue, store, providers, limit=2, offset=0
+    )
+    second_page = inspect_worker_readiness(
+        queue, store, providers, limit=2, offset=2
+    )
+
+    assert first_page.blocked_task_ids == tuple(task.id for task in tasks[:2])
+    assert first_page.has_more is True
+    assert second_page.blocked_task_ids == (tasks[2].id,)
+    assert second_page.has_more is False
+    assert all(queue.get(task.id)["status"] == "queued" for task in tasks)
