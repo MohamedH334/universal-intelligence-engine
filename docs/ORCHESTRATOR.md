@@ -7,7 +7,7 @@ This module defines provider-neutral tasks, human approval, an audit trail, and 
 - Tasks carry an objective, type, constraints, assigned provider, status, timestamps, and result/error fields.
 - New tasks require approval by default.
 - Approval and queue insertion happen in one SQLite transaction; duplicate approvals are rejected.
-- Queue records have idempotency keys, bounded attempts, delayed retries, and time-limited leases. An active lease can be renewed only by its current owner before expiry; expired workers cannot renew, complete, or fail a task after their lease expires.
+- Queue records have idempotency keys, bounded attempts, delayed retries, and time-limited leases. An active lease can be renewed only by its current owner before expiry; expired workers cannot renew, complete, or fail a task after their lease expires. Concurrent claim tests verify that each queued task is leased to at most one worker at a time; crash-recovery tests verify that expired leases are retried only up to the configured attempt limit. Delivery is **at-least-once**, not exactly-once: any future provider-side effects must use stable idempotency keys.
 - The manual provider is offline and never sends data externally.
 - Gemini, Claude, and OpenCode are disabled placeholders. They make no network calls and require no API keys.
 - `GET /orchestration/providers` reports provider names, supported task types, and enabled status without exposing credentials.
@@ -42,7 +42,7 @@ SQLite queue/storage are for local development and tests only; they are not suit
 ## Next stages
 
 1. Build a worker lifecycle with lease renewal, timeouts, cancellation, bounded retries, and idempotent side-effect handling.
-2. Add tests for worker crash/recovery and concurrent execution before enabling any provider calls.
+2. Implement an execution lifecycle with bounded provider timeouts and cancellation semantics; do not treat a lease as proof that an external side effect happened exactly once.
 3. Add authentication and authorization plus secure secret handling.
 4. Select managed cloud storage/queue only after checking current free-tier limits and security requirements.
 5. Implement remote adapters and a mobile-first dashboard only after provider permissions and data-handling rules are explicit.
