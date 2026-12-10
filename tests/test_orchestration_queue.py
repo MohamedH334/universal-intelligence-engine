@@ -113,3 +113,19 @@ def test_expired_lease_cannot_be_renewed(tmp_path) -> None:
     assert queue.renew_lease(
         "task-1", "worker-a", lease_seconds=30, now=now + timedelta(seconds=5)
     ) is False
+
+
+def test_expired_worker_cannot_complete_or_fail_task(tmp_path) -> None:
+    queue = SQLiteTaskQueue(tmp_path / "queue.sqlite3")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    queue.enqueue("task-1", "request-1", max_attempts=2, available_at=now)
+    assert queue.claim_next("worker-a", lease_seconds=5, now=now) is not None
+    expired_at = now + timedelta(seconds=5)
+
+    assert queue.complete("task-1", "worker-a", now=expired_at) is False
+    assert queue.fail("task-1", "worker-a", "late result", now=expired_at) is False
+    reclaimed = queue.claim_next("worker-b", now=expired_at)
+
+    assert reclaimed is not None
+    assert reclaimed["lease_owner"] == "worker-b"
+    assert reclaimed["attempts"] == 2
