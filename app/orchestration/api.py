@@ -67,15 +67,13 @@ def create_orchestration_router(store: SQLiteTaskStore) -> APIRouter:
 
     @router.post("/tasks/{task_id}/approve")
     def approve_task(task_id: str) -> AgentTask:
-        task = store.get(task_id)
-        if task is None:
-            raise HTTPException(status_code=404, detail="Task not found.")
         try:
-            task.approve()
+            task = store.approve_and_enqueue(task_id)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        store.save(task, event="task_approved")
-        # Approval only changes task state. It deliberately does not call a provider.
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found.")
+        # Approval enqueues the task atomically; no provider is called here.
         return task
 
     @router.get("/tasks/{task_id}/audit")
