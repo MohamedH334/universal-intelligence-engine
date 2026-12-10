@@ -85,3 +85,31 @@ def test_expired_final_attempt_becomes_failed(tmp_path) -> None:
         "worker-b", now=now + timedelta(seconds=6)
     ) is None
     assert queue.get("task-1")["status"] == "failed"
+
+
+def test_only_active_lease_owner_can_renew_lease(tmp_path) -> None:
+    queue = SQLiteTaskQueue(tmp_path / "queue.sqlite3")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    queue.enqueue("task-1", "request-1", available_at=now)
+    claim = queue.claim_next("worker-a", lease_seconds=10, now=now)
+
+    assert claim is not None
+    assert queue.renew_lease(
+        "task-1", "worker-b", lease_seconds=30, now=now
+    ) is False
+    assert queue.renew_lease(
+        "task-1", "worker-a", lease_seconds=30, now=now + timedelta(seconds=5)
+    ) is True
+    renewed = queue.get("task-1")
+    assert renewed["lease_expires_at"] == (now + timedelta(seconds=35)).isoformat()
+
+
+def test_expired_lease_cannot_be_renewed(tmp_path) -> None:
+    queue = SQLiteTaskQueue(tmp_path / "queue.sqlite3")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    queue.enqueue("task-1", "request-1", available_at=now)
+    assert queue.claim_next("worker-a", lease_seconds=5, now=now) is not None
+
+    assert queue.renew_lease(
+        "task-1", "worker-a", lease_seconds=30, now=now + timedelta(seconds=5)
+    ) is False
