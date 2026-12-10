@@ -7,7 +7,6 @@ excluding the manual provider. It never claims queue items or sends task data.
 
 from dataclasses import dataclass
 
-from app.orchestration.models import AgentTask
 from app.orchestration.providers import AgentProvider
 from app.orchestration.queue import SQLiteTaskQueue
 from app.orchestration.store import SQLiteTaskStore
