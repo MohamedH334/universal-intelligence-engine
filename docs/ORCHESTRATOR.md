@@ -7,7 +7,7 @@ This module defines provider-neutral tasks, human approval, an audit trail, and 
 - Tasks carry an objective, type, constraints, assigned provider, status, timestamps, and result/error fields.
 - New tasks require approval by default.
 - Approval and queue insertion happen in one SQLite transaction; duplicate approvals are rejected.
-- Queue records have idempotency keys, bounded attempts, delayed retries, and time-limited leases. An active lease can be renewed only by its current owner before expiry.
+- Queue records have idempotency keys, bounded attempts, delayed retries, and time-limited leases. An active lease can be renewed only by its current owner before expiry; expired workers cannot renew, complete, or fail a task after their lease expires.
 - The manual provider is offline and never sends data externally.
 - Gemini, Claude, and OpenCode are disabled placeholders. They make no network calls and require no API keys.
 - `GET /orchestration/providers` reports provider names, supported task types, and enabled status without exposing credentials.
