@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.orchestration.api import create_orchestration_router
 from app.orchestration.store import SQLiteTaskStore
+from app.orchestration.queue import SQLiteTaskQueue
 
 
 def make_client(tmp_path) -> TestClient:
@@ -77,7 +78,11 @@ def test_approval_changes_state_and_records_audit_without_execution(tmp_path) ->
     assert approved.json()["status"] == "pending"
     assert approved.json()["assigned_provider"] == "gemini"
     events = client.get(f"/orchestration/tasks/{created['id']}/audit").json()
-    assert [event["event"] for event in events] == ["task_created", "task_approved"]
+    assert [event["event"] for event in events] == ["task_created", "task_approved_and_queued"]
+    queued = SQLiteTaskQueue(tmp_path / "tasks.sqlite3").get(created["id"])
+    assert queued is not None
+    assert queued["status"] == "queued"
+    assert client.post(f"/orchestration/tasks/{created['id']}/approve").status_code == 409
 
 
 def test_unknown_provider_is_rejected(tmp_path) -> None:
