@@ -35,3 +35,26 @@ These routes use the development SQLite store and are not production-ready or ac
 5. Run integration tests with each provider before enabling background execution.
 
 GitHub Actions remains for short CI jobs, not as a permanent orchestrator or private book storage.
+
+## Development queue foundation
+
+`app/orchestration/queue.py` adds a durable SQLite queue primitive for local
+development and tests. It supports:
+
+- Unique task IDs and idempotency keys to reject duplicate enqueue requests.
+- Atomic worker claims using a short SQLite write transaction.
+- Time-limited leases so abandoned work can become available again.
+- Lease-owner checks before completion or failure acknowledgement.
+- Bounded retries with a configurable delay and a terminal failed state.
+- A maximum of ten attempts per queued item and bounded lease/retry durations.
+
+This is queue storage only: no background worker is started, no provider is
+called, and task approval does not automatically enqueue or execute work.
+The queue table is separate from the task record table, so integration must
+be added deliberately with transaction and recovery tests.
+
+SQLite is not a multi-instance production queue. Before running multiple cloud
+workers, replace this development primitive with a managed database/queue that
+provides transactional claiming or equivalent visibility-timeout semantics.
+Production work also requires authenticated worker identities, authorization,
+monitoring, dead-letter handling, retention, backups, and operational limits.
