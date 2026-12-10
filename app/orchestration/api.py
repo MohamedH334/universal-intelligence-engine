@@ -39,13 +39,21 @@ def create_orchestration_router(store: SQLiteTaskStore) -> APIRouter:
         ]
 
     @router.get("/worker/readiness")
-    def worker_readiness() -> dict[str, object]:
-        """Report dispatch readiness without claiming work or calling providers."""
-        readiness = inspect_worker_readiness(queue, store, registry)
+    def worker_readiness(
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, object]:
+        """Report one page of readiness without claiming or dispatching work."""
+        readiness = inspect_worker_readiness(
+            queue, store, registry, limit=limit, offset=offset
+        )
         return {
             "mode": "inspection_only",
             "worker_running": False,
             "provider_calls_enabled": False,
+            "limit": limit,
+            "offset": offset,
+            "has_more": readiness.has_more,
             "eligible_task_ids": list(readiness.eligible_task_ids),
             "blocked_task_ids": list(readiness.blocked_task_ids),
         }
