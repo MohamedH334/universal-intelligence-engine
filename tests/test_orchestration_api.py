@@ -2,8 +2,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.orchestration.api import create_orchestration_router
-from app.orchestration.store import SQLiteTaskStore
 from app.orchestration.queue import SQLiteTaskQueue
+from app.orchestration.store import SQLiteTaskStore
 
 
 def make_client(tmp_path) -> TestClient:
