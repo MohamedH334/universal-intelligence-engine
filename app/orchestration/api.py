@@ -22,6 +22,19 @@ def create_orchestration_router(store: SQLiteTaskStore) -> APIRouter:
     router = APIRouter(prefix="/orchestration", tags=["orchestration"])
     registry = build_default_registry()
 
+    @router.get("/providers")
+    def list_providers() -> list[dict[str, object]]:
+        """Expose provider availability without revealing credentials or secrets."""
+        return [
+            {
+                "name": provider.name,
+                "enabled": capability.enabled,
+                "task_types": list(capability.task_types),
+            }
+            for provider in registry.values()
+            for capability in [provider.capabilities()]
+        ]
+
     @router.post("/tasks", status_code=201)
     def create_task(request: CreateTaskRequest) -> AgentTask:
         if request.provider not in registry:
