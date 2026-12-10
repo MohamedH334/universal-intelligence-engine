@@ -158,6 +158,31 @@ class SQLiteTaskQueue:
             connection.commit()
             return dict(claimed)
 
+    def renew_lease(
+        self,
+        task_id: str,
+        worker_id: str,
+        *,
+        lease_seconds: int = 60,
+        now: datetime | None = None,
+    ) -> bool:
+        """Extend an active, unexpired lease only for its current owner."""
+        if not worker_id.strip():
+            raise ValueError("worker_id must not be empty.")
+        if not 1 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 1 and 3600.")
+        current = now or datetime.now(UTC)
+        current_text = self._timestamp(current)
+        expiry_text = self._timestamp(current + timedelta(seconds=lease_seconds))
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE task_queue SET lease_expires_at = ?, updated_at = ?
+                   WHERE task_id = ? AND status = 'leased'
+                     AND lease_owner = ? AND lease_expires_at > ?""",
+                (expiry_text, current_text, task_id, worker_id, current_text),
+            )
+        return cursor.rowcount == 1
+
     def complete(self, task_id: str, worker_id: str, *, now: datetime | None = None) -> bool:
         """Acknowledge only the active lease owner."""
         current_text = self._timestamp(now or datetime.now(UTC))
