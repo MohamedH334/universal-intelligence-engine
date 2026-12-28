@@ -331,6 +331,7 @@ class SQLiteTaskStore:
         now_text = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            SQLiteTaskQueue.initialize(connection)
             row = connection.execute(
                 "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
             ).fetchone()
