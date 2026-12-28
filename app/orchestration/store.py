@@ -147,9 +147,10 @@ class SQLiteTaskStore:
                 connection.rollback()
                 return None
             task = self._deserialize(row["payload"])
-            if task.status is not TaskStatus.PENDING:
+            if task.status not in (TaskStatus.PENDING, TaskStatus.RUNNING):
                 connection.rollback()
                 return None
+            recovering = task.status is TaskStatus.RUNNING
             task.status = TaskStatus.RUNNING
             task.updated_at = now
             connection.execute(
@@ -158,8 +159,13 @@ class SQLiteTaskStore:
             )
             connection.execute(
                 """INSERT INTO task_audit(task_id, event, details, created_at)
-                   VALUES (?, 'task_started', ?, ?)""",
-                (task_id, json.dumps({"worker_id": worker_id}), now_text),
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    task_id,
+                    "task_recovered" if recovering else "task_started",
+                    json.dumps({"worker_id": worker_id}),
+                    now_text,
+                ),
             )
             connection.commit()
             return task
@@ -271,6 +277,45 @@ class SQLiteTaskStore:
             )
             connection.commit()
             return task
+
+    def reconcile_terminal_queue_failures(self) -> int:
+        """Mark running tasks failed when their queue exhausted expired leases."""
+        from datetime import UTC, datetime
+
+        now_text = datetime.now(UTC).isoformat()
+        reconciled = 0
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                """SELECT t.id, t.payload, q.last_error FROM agent_tasks AS t
+                   JOIN task_queue AS q ON q.task_id = t.id
+                   WHERE q.status = 'failed'"""
+            ).fetchall()
+            for row in rows:
+                task = self._deserialize(row["payload"])
+                if task.status is not TaskStatus.RUNNING:
+                    continue
+                task.status = TaskStatus.FAILED
+                task.error = row["last_error"] or (
+                    "Worker lease expired and the retry limit was exhausted."
+                )
+                task.updated_at = datetime.now(UTC)
+                connection.execute(
+                    "UPDATE agent_tasks SET payload = ?, updated_at = ? WHERE id = ?",
+                    (self._serialize(task), task.updated_at.isoformat(), task.id),
+                )
+                connection.execute(
+                    """INSERT INTO task_audit(task_id, event, details, created_at)
+                       VALUES (?, 'task_failed_after_worker_crashes', ?, ?)""",
+                    (
+                        task.id,
+                        json.dumps({"reason": "lease_expired_retry_limit"}),
+                        now_text,
+                    ),
+                )
+                reconciled += 1
+            connection.commit()
+        return reconciled
 
     def approve_and_enqueue(self, task_id: str) -> AgentTask | None:
         """Atomically approve a task and place it in the durable queue."""
