@@ -80,3 +80,52 @@ def test_expired_or_wrong_worker_cannot_change_task_state(tmp_path):
     assert store.complete_leased_task(task.id, "worker-b", "invalid") is None
     assert store.get(task.id).status is TaskStatus.PENDING
     assert queue.get(task.id)["status"] == "leased"
+
+
+
+def test_expired_worker_lease_can_be_recovered_by_new_owner(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    task, store, queue = _queued_task(tmp_path, max_attempts=2)
+    now = datetime.now(UTC)
+    first = queue.claim_next("worker-a", lease_seconds=1, now=now)
+    assert first is not None
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    recovered_claim = queue.claim_next(
+        "worker-b", lease_seconds=60, now=now + timedelta(seconds=2)
+    )
+    assert recovered_claim is not None
+    assert recovered_claim["task_id"] == task.id
+    assert recovered_claim["attempts"] == 2
+
+    recovered = store.start_leased_task(task.id, "worker-b")
+
+    assert recovered is not None
+    assert recovered.status is TaskStatus.RUNNING
+    assert store.audit_events(task.id)[-1]["event"] == "task_recovered"
+
+
+def test_exhausted_crash_retries_reconcile_running_task_to_failed(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    task, store, queue = _queued_task(tmp_path, max_attempts=1)
+    now = datetime.now(UTC)
+    first = queue.claim_next("worker-a", lease_seconds=1, now=now)
+    assert first is not None
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    assert queue.claim_next(
+        "worker-b", now=now + timedelta(seconds=2)
+    ) is None
+    assert queue.get(task.id)["status"] == "failed"
+
+    assert store.reconcile_terminal_queue_failures() == 1
+    failed = store.get(task.id)
+    assert failed is not None
+    assert failed.status is TaskStatus.FAILED
+    assert "retry limit" in failed.error
+    assert store.audit_events(task.id)[-1]["event"] == (
+        "task_failed_after_worker_crashes"
+    )
+    assert store.reconcile_terminal_queue_failures() == 0
