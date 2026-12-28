@@ -278,6 +278,96 @@ class SQLiteTaskStore:
             connection.commit()
             return task
 
+    def renew_leased_task(
+        self,
+        task_id: str,
+        worker_id: str,
+        *,
+        lease_seconds: int = 60,
+    ) -> bool:
+        """Renew a running task's lease without allowing stale owners to revive it."""
+        from datetime import UTC, datetime, timedelta
+
+        if not worker_id.strip():
+            raise ValueError("worker_id must not be empty.")
+        if not 1 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 1 and 3600.")
+        now = datetime.now(UTC)
+        now_text = now.isoformat()
+        expiry_text = (now + timedelta(seconds=lease_seconds)).isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                return False
+            task = self._deserialize(row["payload"])
+            if task.status is not TaskStatus.RUNNING:
+                connection.rollback()
+                return False
+            cursor = connection.execute(
+                """UPDATE task_queue SET lease_expires_at = ?, updated_at = ?
+                   WHERE task_id = ? AND status = 'leased'
+                     AND lease_owner = ? AND lease_expires_at > ?""",
+                (expiry_text, now_text, task_id, worker_id, now_text),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return False
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, 'task_lease_renewed', ?, ?)""",
+                (task_id, json.dumps({"worker_id": worker_id}), now_text),
+            )
+            connection.commit()
+            return True
+
+    def cancel_task(self, task_id: str) -> AgentTask | None:
+        """Cancel a task only before a worker has leased it."""
+        from datetime import UTC, datetime
+
+        now_text = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                return None
+            task = self._deserialize(row["payload"])
+            if task.status not in (TaskStatus.PENDING, TaskStatus.AWAITING_APPROVAL):
+                connection.rollback()
+                return None
+            queue_row = connection.execute(
+                "SELECT status FROM task_queue WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if queue_row is not None and queue_row["status"] != "queued":
+                connection.rollback()
+                return None
+            task.status = TaskStatus.CANCELLED
+            task.updated_at = datetime.now(UTC)
+            if queue_row is not None:
+                connection.execute(
+                    """UPDATE task_queue SET status = 'cancelled',
+                       lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+                       WHERE task_id = ? AND status = 'queued'""",
+                    (now_text, task_id),
+                )
+            connection.execute(
+                "UPDATE agent_tasks SET payload = ?, updated_at = ? WHERE id = ?",
+                (self._serialize(task), now_text, task_id),
+            )
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, 'task_cancelled', '{}', ?)""",
+                (task_id, now_text),
+            )
+            connection.commit()
+            return task
+
     def reconcile_terminal_queue_failures(self) -> int:
         """Mark running tasks failed when their queue exhausted expired leases."""
         from datetime import UTC, datetime
