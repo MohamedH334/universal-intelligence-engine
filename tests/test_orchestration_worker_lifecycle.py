@@ -1,0 +1,82 @@
+from app.orchestration.models import AgentTask, TaskStatus
+from app.orchestration.queue import SQLiteTaskQueue
+from app.orchestration.store import SQLiteTaskStore
+
+
+def _queued_task(tmp_path, *, max_attempts: int = 2):
+    database = tmp_path / "worker-lifecycle.sqlite3"
+    store = SQLiteTaskStore(database)
+    queue = SQLiteTaskQueue(database)
+    task = AgentTask(
+        objective="Process an approved research task",
+        assigned_provider="test-provider",
+        requires_approval=False,
+    )
+    store.save(task)
+    queue.enqueue(task.id, f"task:{task.id}", max_attempts=max_attempts)
+    return task, store, queue
+
+
+def test_start_and_complete_update_task_queue_and_audit_atomically(tmp_path):
+    task, store, queue = _queued_task(tmp_path)
+    claimed = queue.claim_next("worker-a")
+    assert claimed is not None
+
+    running = store.start_leased_task(task.id, "worker-a")
+    assert running is not None
+    assert running.status is TaskStatus.RUNNING
+
+    completed = store.complete_leased_task(
+        task.id, "worker-a", "Evidence reviewed."
+    )
+
+    assert completed is not None
+    assert completed.status is TaskStatus.COMPLETED
+    assert completed.result == "Evidence reviewed."
+    assert queue.get(task.id)["status"] == "completed"
+    assert [event["event"] for event in store.audit_events(task.id)] == [
+        "task_saved",
+        "task_started",
+        "task_completed",
+    ]
+
+
+def test_failed_attempt_schedules_retry_and_keeps_task_pending(tmp_path):
+    task, store, queue = _queued_task(tmp_path, max_attempts=2)
+    queue.claim_next("worker-a")
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    failed = store.fail_leased_task(
+        task.id, "worker-a", "Temporary provider error", retry_delay_seconds=0
+    )
+
+    assert failed is not None
+    assert failed.status is TaskStatus.PENDING
+    assert failed.error == "Temporary provider error"
+    assert queue.get(task.id)["status"] == "queued"
+    assert store.audit_events(task.id)[-1]["event"] == "task_retry_scheduled"
+
+
+def test_final_failure_marks_task_and_queue_failed(tmp_path):
+    task, store, queue = _queued_task(tmp_path, max_attempts=1)
+    queue.claim_next("worker-a")
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    failed = store.fail_leased_task(
+        task.id, "worker-a", "Permanent provider error"
+    )
+
+    assert failed is not None
+    assert failed.status is TaskStatus.FAILED
+    assert queue.get(task.id)["status"] == "failed"
+    assert store.audit_events(task.id)[-1]["event"] == "task_failed"
+
+
+def test_expired_or_wrong_worker_cannot_change_task_state(tmp_path):
+    task, store, queue = _queued_task(tmp_path)
+    queue.claim_next("worker-a")
+
+    assert store.start_leased_task(task.id, "worker-b") is None
+    assert store.complete_leased_task(task.id, "worker-b", "invalid") is None
+    assert store.get(task.id).status is TaskStatus.PENDING
+    assert queue.get(task.id)["status"] == "leased"
