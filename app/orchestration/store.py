@@ -126,6 +126,152 @@ class SQLiteTaskStore:
         return [dict(row) for row in rows]
 
 
+    def start_leased_task(self, task_id: str, worker_id: str) -> AgentTask | None:
+        """Move a task to running only while the caller owns a live queue lease."""
+        from datetime import UTC, datetime
+
+        now = datetime.now(UTC)
+        now_text = now.isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            lease = connection.execute(
+                """SELECT 1 FROM task_queue WHERE task_id = ?
+                   AND status = 'leased' AND lease_owner = ?
+                   AND lease_expires_at > ?""",
+                (task_id, worker_id, now_text),
+            ).fetchone()
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if lease is None or row is None:
+                connection.rollback()
+                return None
+            task = self._deserialize(row["payload"])
+            if task.status is not TaskStatus.PENDING:
+                connection.rollback()
+                return None
+            task.status = TaskStatus.RUNNING
+            task.updated_at = now
+            connection.execute(
+                "UPDATE agent_tasks SET payload = ?, updated_at = ? WHERE id = ?",
+                (self._serialize(task), now_text, task_id),
+            )
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, 'task_started', ?, ?)""",
+                (task_id, json.dumps({"worker_id": worker_id}), now_text),
+            )
+            connection.commit()
+            return task
+
+    def complete_leased_task(
+        self, task_id: str, worker_id: str, result: str
+    ) -> AgentTask | None:
+        """Atomically complete a running task and acknowledge its live lease."""
+        from datetime import UTC, datetime
+
+        now = datetime.now(UTC)
+        now_text = now.isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            lease = connection.execute(
+                """SELECT 1 FROM task_queue WHERE task_id = ?
+                   AND status = 'leased' AND lease_owner = ?
+                   AND lease_expires_at > ?""",
+                (task_id, worker_id, now_text),
+            ).fetchone()
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if lease is None or row is None:
+                connection.rollback()
+                return None
+            task = self._deserialize(row["payload"])
+            if task.status is not TaskStatus.RUNNING:
+                connection.rollback()
+                return None
+            task.status = TaskStatus.COMPLETED
+            task.result = result
+            task.error = None
+            task.updated_at = now
+            connection.execute(
+                """UPDATE task_queue SET status = 'completed', lease_owner = NULL,
+                   lease_expires_at = NULL, updated_at = ? WHERE task_id = ?""",
+                (now_text, task_id),
+            )
+            connection.execute(
+                "UPDATE agent_tasks SET payload = ?, updated_at = ? WHERE id = ?",
+                (self._serialize(task), now_text, task_id),
+            )
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, 'task_completed', ?, ?)""",
+                (task_id, json.dumps({"worker_id": worker_id}), now_text),
+            )
+            connection.commit()
+            return task
+
+    def fail_leased_task(
+        self,
+        task_id: str,
+        worker_id: str,
+        error: str,
+        *,
+        retry_delay_seconds: int = 30,
+    ) -> AgentTask | None:
+        """Atomically schedule a bounded retry or record terminal task failure."""
+        from datetime import UTC, datetime, timedelta
+
+        if not 0 <= retry_delay_seconds <= 86400:
+            raise ValueError("retry_delay_seconds must be between 0 and 86400.")
+        now = datetime.now(UTC)
+        now_text = now.isoformat()
+        retry_at = (now + timedelta(seconds=retry_delay_seconds)).isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            lease = connection.execute(
+                """SELECT attempts, max_attempts FROM task_queue
+                   WHERE task_id = ? AND status = 'leased' AND lease_owner = ?
+                   AND lease_expires_at > ?""",
+                (task_id, worker_id, now_text),
+            ).fetchone()
+            row = connection.execute(
+                "SELECT payload FROM agent_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
+            if lease is None or row is None:
+                connection.rollback()
+                return None
+            task = self._deserialize(row["payload"])
+            if task.status is not TaskStatus.RUNNING:
+                connection.rollback()
+                return None
+            terminal = lease["attempts"] >= lease["max_attempts"]
+            task.status = TaskStatus.FAILED if terminal else TaskStatus.PENDING
+            task.error = error[:2000]
+            task.updated_at = now
+            connection.execute(
+                """UPDATE task_queue SET status = ?, available_at = ?,
+                   lease_owner = NULL, lease_expires_at = NULL, last_error = ?,
+                   updated_at = ? WHERE task_id = ?""",
+                ("failed" if terminal else "queued", retry_at, error[:2000], now_text, task_id),
+            )
+            connection.execute(
+                "UPDATE agent_tasks SET payload = ?, updated_at = ? WHERE id = ?",
+                (self._serialize(task), now_text, task_id),
+            )
+            connection.execute(
+                """INSERT INTO task_audit(task_id, event, details, created_at)
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    task_id,
+                    "task_failed" if terminal else "task_retry_scheduled",
+                    json.dumps({"worker_id": worker_id, "terminal": terminal}),
+                    now_text,
+                ),
+            )
+            connection.commit()
+            return task
+
     def approve_and_enqueue(self, task_id: str) -> AgentTask | None:
         """Atomically approve a task and place it in the durable queue."""
         from datetime import UTC, datetime
