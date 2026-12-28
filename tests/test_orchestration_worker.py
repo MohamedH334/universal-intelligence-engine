@@ -83,3 +83,67 @@ def test_readiness_is_paginated_and_reports_more_queued_tasks(tmp_path) -> None:
     assert second_page.blocked_task_ids == (tasks[2].id,)
     assert second_page.has_more is False
     assert all(queue.get(task.id)["status"] == "queued" for task in tasks)
+
+def test_readiness_marks_only_explicitly_enabled_remote_provider_eligible(tmp_path) -> None:
+    class EnabledProvider:
+        name = "test-provider"
+
+        def capabilities(self):
+            from app.orchestration.models import ProviderCapability
+
+            return ProviderCapability(
+                name=self.name,
+                task_types=("research",),
+                enabled=True,
+            )
+
+        def submit(self, task):
+            raise AssertionError("Readiness inspection must not submit tasks.")
+
+        def collect(self, reference):
+            raise AssertionError("Readiness inspection must not collect results.")
+
+    database = tmp_path / "orchestrator.sqlite3"
+    queue = SQLiteTaskQueue(database)
+    store = SQLiteTaskStore(database)
+    task = AgentTask(
+        objective="Compare two sources",
+        assigned_provider="test-provider",
+        requires_approval=False,
+    )
+    store.save(task)
+    queue.enqueue(task.id, f"approved-task:{task.id}")
+
+    readiness = inspect_worker_readiness(
+        queue, store, {"test-provider": EnabledProvider()}
+    )
+
+    assert readiness.eligible_task_ids == (task.id,)
+    assert readiness.blocked_task_ids == ()
+    assert queue.get(task.id)["status"] == "queued"
+
+
+def test_readiness_blocks_queue_items_without_a_saved_task(tmp_path) -> None:
+    database = tmp_path / "orchestrator.sqlite3"
+    queue = SQLiteTaskQueue(database)
+    store = SQLiteTaskStore(database)
+    queue.enqueue("missing-task", "missing-task-key")
+
+    readiness = inspect_worker_readiness(queue, store, {})
+
+    assert readiness.eligible_task_ids == ()
+    assert readiness.blocked_task_ids == ("missing-task",)
+
+
+def test_readiness_rejects_invalid_page_size_and_offset(tmp_path) -> None:
+    database = tmp_path / "orchestrator.sqlite3"
+    queue = SQLiteTaskQueue(database)
+    store = SQLiteTaskStore(database)
+
+    import pytest
+
+    with pytest.raises(ValueError, match="limit"):
+        inspect_worker_readiness(queue, store, {}, limit=0)
+    with pytest.raises(ValueError, match="offset"):
+        inspect_worker_readiness(queue, store, {}, offset=-1)
+
