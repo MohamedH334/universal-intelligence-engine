@@ -129,3 +129,55 @@ def test_exhausted_crash_retries_reconcile_running_task_to_failed(tmp_path):
         "task_failed_after_worker_crashes"
     )
     assert store.reconcile_terminal_queue_failures() == 0
+
+
+
+def test_running_task_renews_only_current_live_lease_and_audits(tmp_path):
+    task, store, queue = _queued_task(tmp_path)
+    queue.claim_next("worker-a", lease_seconds=60)
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    assert store.renew_leased_task(task.id, "worker-b") is False
+    assert store.renew_leased_task(task.id, "worker-a", lease_seconds=120) is True
+
+    events = [event["event"] for event in store.audit_events(task.id)]
+    assert events[-1] == "task_lease_renewed"
+    assert queue.get(task.id)["lease_owner"] == "worker-a"
+
+
+def test_cancellation_updates_queued_task_and_queue_atomically(tmp_path):
+    task, store, queue = _queued_task(tmp_path)
+    assert queue.get(task.id)["status"] == "queued"
+
+    cancelled = store.cancel_task(task.id)
+
+    assert cancelled is not None
+    assert cancelled.status is TaskStatus.CANCELLED
+    assert queue.get(task.id)["status"] == "cancelled"
+    assert store.audit_events(task.id)[-1]["event"] == "task_cancelled"
+
+
+def test_running_or_leased_task_cannot_be_cancelled(tmp_path):
+    task, store, queue = _queued_task(tmp_path)
+    queue.claim_next("worker-a")
+    assert store.start_leased_task(task.id, "worker-a") is not None
+
+    assert store.cancel_task(task.id) is None
+    assert store.get(task.id).status is TaskStatus.RUNNING
+    assert queue.get(task.id)["status"] == "leased"
+
+
+def test_awaiting_approval_task_can_be_cancelled(tmp_path):
+    database = tmp_path / "cancel-pending.sqlite3"
+    store = SQLiteTaskStore(database)
+    task = AgentTask(
+        objective="Cancel before approval",
+        assigned_provider="test-provider",
+        requires_approval=True,
+    )
+    store.save(task)
+
+    cancelled = store.cancel_task(task.id)
+
+    assert cancelled is not None
+    assert cancelled.status is TaskStatus.CANCELLED
